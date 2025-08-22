@@ -177,7 +177,7 @@ const char boundarydetflag[] = {'0', '1', '\0'};
 
 const char* srctypeid[] = {"pencil", "isotropic", "cone", "gaussian", "planar",
                            "pattern", "fourier", "arcsine", "disk", "fourierx", "fourierx2d", "zgaussian",
-                           "line", "slit", "pencilarray", "pattern3d", ""
+                           "line", "slit", "pencilarray", "pattern3d", "anglepattern", ""
                           };
 
 /**
@@ -1430,7 +1430,7 @@ void mcx_preprocess(Config* cfg) {
         MCX_ERROR(-4, "the 'vol' field in the input structure can not be empty");
     }
 
-    if ((cfg->srctype == MCX_SRC_PATTERN || cfg->srctype == MCX_SRC_PATTERN3D) && cfg->srcpattern == NULL) {
+    if ((cfg->srctype == MCX_SRC_PATTERN || cfg->srctype == MCX_SRC_PATTERN3D || cfg->srctype == MCX_SRC_ANGLEPATTERN) && cfg->srcpattern == NULL) {
         MCX_ERROR(-4, "the 'srcpattern' field can not be empty when your 'srctype' is 'pattern'");
     }
 
@@ -2848,7 +2848,11 @@ void mcx_savejdata(char* filename, Config* cfg) {
     cJSON_AddItemToObject(obj, "Source", sub = cJSON_CreateObject());
 
     if (cfg->srctype >= 0) {
-        cJSON_AddStringToObject(sub, "Type", srctypeid[(int)cfg->srctype]);
+        if(cfg->srctype >= 0) {
+            cJSON_AddStringToObject(sub, "Type", srctypeid[cfg->srctype]);
+        } else {
+            cJSON_AddStringToObject(sub, "Type", "unknown");
+        }
     }
 
     cJSON_AddItemToObject(sub, "Pos", cJSON_CreateFloatArray(&(cfg->srcpos.x), 3));

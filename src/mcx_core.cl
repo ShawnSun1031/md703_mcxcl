@@ -1102,7 +1102,7 @@ int launchnewphoton(float4* p, float4* v, float4* f, short4* flipdir, FLOAT4VEC*
             *mediaid = media[*idx1d];
         }
 
-#elif defined(MCX_SRC_CONE) || defined(MCX_SRC_ISOTROPIC) || defined(MCX_SRC_ARCSINE)
+#elif defined(MCX_SRC_CONE) || defined(MCX_SRC_ISOTROPIC) || defined(MCX_SRC_ARCSINE) || defined(MCX_SRC_ANGLEPATTERN)
         // Uniform point picking on a sphere
         // http://mathworld.wolfram.com/SpherePointPicking.html
         float ang, stheta, ctheta, sphi, cphi;
@@ -1114,6 +1114,68 @@ int launchnewphoton(float4* p, float4* v, float4* f, short4* flipdir, FLOAT4VEC*
             ang = (gcfg->srcparam1.y > 0) ? TWO_PI * rand_uniform01(t) : acos(2.f * rand_uniform01(t) - 1.f); //sine distribution
         } while (ang > gcfg->srcparam1.x);
 
+#elif defined(MCX_SRC_ANGLEPATTERN) // a user-defined angle distribution
+        int temp_index;
+        float launch_x,launch_y; // launch position from LED panel
+        ang=rand_uniform01(t); // variable ang now is not a angle, is just a random number.
+        temp_index=(int)(floor(ang*gcfg->srcparam1.x)); // random a point on the CDF curve
+        ang=srcpattern[temp_index]+(srcpattern[temp_index+1]-srcpattern[temp_index])*(ang*gcfg->srcparam1.x-floor(ang*gcfg->srcparam1.x)); // find the corresponding angle		          
+        // if: LED is rectangle
+        if(gcfg->srcparam1.y!=0.f){
+            // sphi and cphi here are to determine the launched azimuth angle
+            while(1){
+                // sampling launched position on circle LED panel
+                launch_x=-gcfg->srcparam1.y/2+gcfg->srcparam1.y*rand_uniform01(t); // assume LED panel center is at (0,0)
+                launch_y=-gcfg->srcparam1.z/2+gcfg->srcparam1.z*rand_uniform01(t);
+                // determine whether photon exceed the window. if exceed, resample the photon.        		          
+                if(gcfg->srcparam2.x!=0.f){ // condition 1: radiated window is a rectangle.
+                    if(fabs(gcfg->srcparam2.w*tan(ang)*cphi+launch_x) <= gcfg->srcparam2.x/2 && fabs(gcfg->srcparam2.w*tan(ang)*sphi+launch_y) <= gcfg->srcparam2.y/2){
+                        break;
+                    }        		          
+                }else{ // condition 2: radiated window is a circle.
+                    if(pow(fabs(gcfg->srcparam2.w*tan(ang)*cphi+launch_x), 2.f) + pow(fabs(gcfg->srcparam2.w*tan(ang)*sphi+launch_y), 2.f) <= pow(gcfg->srcparam2.z, 2.f)){
+                        break;
+                    }
+                }
+                // resample sphi, cphi, and then theta (cdf angle)
+                ang=TWO_PI*rand_uniform01(t);
+                MCX_SINCOS(ang, sphi, cphi);
+                ang=rand_uniform01(t);
+                temp_index=(int)(floor(ang*gcfg->srcparam1.x)); // random a point on the CDF curve
+                ang=srcpattern[temp_index]+(srcpattern[temp_index+1]-srcpattern[temp_index])*(ang*gcfg->srcparam1.x-floor(ang*gcfg->srcparam1.x)); // find the corresponding angle
+            }		          
+        // else: LED is circular
+        }   else{
+            float cir_r, cir_phi,cir_sphi,cir_cphi; // for sampling the launched position on circle LED panel
+            while(1){
+                // sampling the launched position on circle LED panel
+                cir_r=gcfg->srcparam1.w*sqrt(rand_uniform01(t));
+                cir_phi=TWO_PI*rand_uniform01(t);
+                MCX_SINCOS(cir_phi,cir_sphi,cir_cphi);        		          
+                launch_x=cir_r*cir_cphi; // assume LED panel center is (0,0)
+                launch_y=cir_r*cir_sphi;
+                // determine whether photon exceed the window. if exceed, resample the photon.        		          
+                if(gcfg->srcparam2.x!=0.f){ // condition 1: radiated window is a rectangle.
+                    if(fabs(gcfg->srcparam2.w*tan(ang)*cphi+launch_x) <= gcfg->srcparam2.x/2 && fabs(gcfg->srcparam2.w*tan(ang)*sphi+launch_y) <= gcfg->srcparam2.y/2){
+                        break;
+                    }
+
+                }else{ // condition 2: radiated window is a circle.
+                    if(pow(fabs(gcfg->srcparam2.w*tan(ang)*cphi+launch_x), 2.f) + pow(fabs(gcfg->srcparam2.w*tan(ang)*sphi+launch_y), 2.f) <= pow(gcfg->srcparam2.z, 2.f)){
+                        break;
+                    }
+                }
+                // resample sphi, cphi, and then theta (cdf angle)
+                ang=TWO_PI*rand_uniform01(t);
+                MCX_SINCOS(ang, sphi, cphi);
+                ang=rand_uniform01(t);
+                temp_index=(int)(floor(ang*gcfg->srcparam1.x)); // random a point on the CDF curve
+                ang=srcpattern[temp_index]+(srcpattern[temp_index+1]-srcpattern[temp_index])*(ang*gcfg->srcparam1.x-floor(ang*gcfg->srcparam1.x)); // find the corresponding angle
+            }
+        }
+        // update legal p		          
+        p->x += gcfg->srcparam2.w*tan(ang)*cphi+launch_x;
+        p->y += gcfg->srcparam2.w*tan(ang)*sphi+launch_y;
 #else
 #if defined(MCX_SRC_ISOTROPIC) // a solid-angle section of a uniform sphere
         ang = acos(2.f * rand_uniform01(t) - 1.f); //sine distribution
@@ -1599,7 +1661,7 @@ __kernel void mcx_main_loop(__global const uint* media,
 #ifndef USE_ATOMIC
                     field[idx1dold + tshift * gcfg->dimlen.z] += weight;
 #else
-#if !defined(MCX_SRC_PATTERN) && !defined(MCX_SRC_PATTERN3D)
+#if !defined(MCX_SRC_PATTERN) && !defined(MCX_SRC_PATTERN3D) && !defined(MCX_SRC_ANGLEPATTERN)
                     float oldval = atomicadd(& field[idx1dold + tshift * gcfg->dimlen.z], weight);
 
                     if (fabs(oldval) > MAX_ACCUM) {

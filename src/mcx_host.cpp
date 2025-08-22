@@ -33,7 +33,7 @@ const char* sourceflag[] = {"-DMCX_SRC_PENCIL", "-DMCX_SRC_ISOTROPIC", "-DMCX_SR
                             "-DMCX_SRC_GAUSSIAN", "-DMCX_SRC_PLANAR", "-DMCX_SRC_PATTERN", "-DMCX_SRC_FOURIER",
                             "-DMCX_SRC_ARCSINE", "-DMCX_SRC_DISK", "-DMCX_SRC_FOURIERX", "-DMCX_SRC_FOURIERX2D",
                             "-DMCX_SRC_ZGAUSSIAN", "-DMCX_SRC_LINE", "-DMCX_SRC_SLIT", "-DMCX_SRC_PENCILARRAY",
-                            "-DMCX_SRC_PATTERN3D"
+                            "-DMCX_SRC_PATTERN3D", "-DMCX_SRC_ANGLEPATTERN"
                            };
 
 const char* debugopt[] = {"-DMCX_DEBUG_RNG", "-DMCX_DEBUG_MOVE", "-DMCX_DEBUG_PROGRESS", "-DMCX_DEBUG_MOVE_ONLY"};
@@ -747,6 +747,8 @@ void mcx_run_simulation(Config* cfg, float* fluence, float* totalenergy) {
             OCL_ASSERT(((gsrcpattern[i] = clCreateBuffer(mcxcontext, RO_MEM, sizeof(float) * (int)(cfg->srcparam1.w * cfg->srcparam2.w) * cfg->srcnum, cfg->srcpattern, &status), status)));
         } else if (cfg->srctype == MCX_SRC_PATTERN3D) {
             OCL_ASSERT(((gsrcpattern[i] = clCreateBuffer(mcxcontext, RO_MEM, sizeof(float) * (int)(cfg->srcparam1.x * cfg->srcparam1.y * cfg->srcparam1.z) * cfg->srcnum, cfg->srcpattern, &status), status)));
+        } else if (cfg->srctype == MCX_SRC_ANGLEPATTERN) {
+            OCL_ASSERT(((gsrcpattern[i] = clCreateBuffer(mcxcontext, RO_MEM, sizeof(float) * (int)(cfg->srcparam1.x + 1), cfg->srcpattern, &status), status)));
         } else {
             gsrcpattern[i] = NULL;
         }
@@ -764,7 +766,12 @@ void mcx_run_simulation(Config* cfg, float* fluence, float* totalenergy) {
     MCX_FPRINTF(cfg->flog, "- code name: [Genesis] compiled with OpenCL [%d] on [%s]\n",
                 CL_VERSION_1_0, __DATE__);
 #endif
-
+    MCX_FPRINTF(cfg->flog, "- optode source index: %d\n", cfg->srctype);
+    if (cfg->srctype == -1) {
+        MCX_ERROR(-6, "the specified source type is not supported");
+    } else {
+        MCX_FPRINTF(cfg->flog, "- optode source type: %s\n", sourceflag[(uint)cfg->srctype]);
+    }
     MCX_FPRINTF(cfg->flog, "- compiled with: [RNG] %s [Seed Length] %d\n", MCX_RNG_NAME, RAND_SEED_LEN);
     MCX_FPRINTF(cfg->flog, "initializing streams ...\t");
 
@@ -1388,7 +1395,7 @@ is more than what your have specified (%d), please use the -H option to specify 
         clReleaseMemObject(genergy[i]);
         clReleaseMemObject(gdetected[i]);
 
-        if (cfg->srctype == MCX_SRC_PATTERN || cfg->srctype == MCX_SRC_PATTERN3D) {
+        if (cfg->srctype == MCX_SRC_PATTERN || cfg->srctype == MCX_SRC_PATTERN3D || cfg->srctype == MCX_SRC_ANGLEPATTERN) {
             clReleaseMemObject(gsrcpattern[i]);
         }
 
